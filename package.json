@@ -1,0 +1,84 @@
+# SEKARU Backend
+
+Node.js + Express + SQLite backend for the SEKARU digital-kingdom app.
+Real accounts (bcrypt-hashed passwords), JWT sessions, shared data across
+all users (guilds, members, shop, bank, hierarchy, admin permissions).
+
+## 1. Local setup
+
+```bash
+cd backend
+npm install
+cp .env.example .env      # edit JWT_SECRET and ADMIN_PASSWORD
+npm start
+```
+
+Server runs on `http://localhost:3000`. Health check: `GET /health`.
+
+The SQLite database file is created automatically at `./data/sekaru.db`
+on first run, pre-seeded with the same default guilds/ranks/shop items/
+hierarchy/events as the original site.
+
+## 2. Environment variables
+
+| Variable         | Purpose                                          | Default              |
+|-------------------|---------------------------------------------------|----------------------|
+| `PORT`            | Port to listen on                                 | `3000`               |
+| `JWT_SECRET`      | Secret for signing login tokens — **change this** | dev placeholder      |
+| `ADMIN_PASSWORD`  | Master admin password (same role as before)       | `sekaro2026`         |
+| `DATA_DIR`        | Where the SQLite file is stored                   | `./data`             |
+
+On Railway, set these in the service's **Variables** tab. Also attach a
+**Volume** mounted at e.g. `/data` and set `DATA_DIR=/data`, otherwise the
+database resets on every redeploy (Railway's filesystem is ephemeral
+without a volume).
+
+## 3. Deploy to Railway
+
+1. Push this `backend/` folder to a GitHub repo (or a subfolder of one).
+2. In Railway: New Project → Deploy from GitHub repo → select it.
+   - If `backend/` is a subfolder, set the service's **Root Directory** to `backend`.
+3. Add a Volume, mount path `/data`, and set `DATA_DIR=/data` in variables.
+4. Set `JWT_SECRET` and `ADMIN_PASSWORD` in variables.
+5. Railway auto-detects Node via Nixpacks and runs `npm start`.
+6. Once deployed, note the public URL (e.g. `https://sekaru-backend.up.railway.app`) —
+   the frontend needs this as its `API_BASE`.
+
+## 4. API overview
+
+All routes are under `/api`.
+
+**Public (no auth):**
+- `GET /api/state` — guilds, ranks, hierarchy, events, logo, member counts
+- `GET /api/shop` — shop items
+- `GET /api/bank` — leaderboard + per-guild totals
+- `POST /api/auth/register` — `{ nickname, password, phone, guildId }`
+- `POST /api/auth/login` — `{ nickname, password }`
+- `POST /api/auth/admin-login` — `{ password }` (master admin password)
+- `POST /api/auth/admin-member-login` — `{ nickname, password }` (member w/ admin_access perm)
+
+**Member-only (`Authorization: Bearer <token>`):**
+- `GET /api/auth/me`
+- `POST /api/shop/buy` — `{ itemId }`
+
+**Admin-or-permitted-member only:**
+- Logo: `POST /api/admin/logo`
+- Guilds: `POST/PUT/DELETE /api/admin/guilds[/:id]`
+- Members: `GET /api/admin/members`, `POST /api/admin/members/:id/coins`,
+  `DELETE /api/admin/members/:id`, `PUT /api/admin/members/:id/rank`
+- Ranks: `POST /api/admin/ranks`, `DELETE /api/admin/ranks/:id`,
+  `PUT /api/admin/ranks/:id/perms`
+- Hierarchy: `POST/PUT/DELETE /api/admin/hierarchy[/:id]`,
+  `POST /api/admin/hierarchy/:id/move`
+- Shop: `POST/PUT/DELETE /api/admin/shop[/:id]`
+- Bank: `POST /api/admin/bank/guild/:guildId/add`
+
+## 5. Notes
+
+- Passwords are hashed with bcrypt — never stored in plaintext.
+- The master admin password grants every permission, same behavior as the
+  original `localStorage` version.
+- A member can also reach the admin panel if their rank has `admin_access: true`.
+- This was written and syntax-checked in a sandboxed environment without
+  internet access, so `npm install` could not be run here — please run
+  `npm install && npm start` yourself and confirm it works before deploying.

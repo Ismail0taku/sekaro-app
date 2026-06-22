@@ -1,0 +1,36 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const path = require('path');
+const { attachAuth } = require('./auth');
+const routes = require('./routes');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.use(cors());
+app.use(express.json({ limit: '5mb' })); // generous limit for base64 logo uploads
+app.use(attachAuth);
+
+app.get('/health', (req, res) => res.json({ ok: true, service: 'sekaru-backend' }));
+
+app.use('/api', routes);
+
+// Serve the frontend build if present (so the same Railway service can host both)
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+app.use(express.static(PUBLIC_DIR));
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api')) return next();
+  res.sendFile(path.join(PUBLIC_DIR, 'index.html'), err => {
+    if (err) next();
+  });
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'خطأ في الخادم' });
+});
+
+app.listen(PORT, () => {
+  console.log(`SEKARU backend running on port ${PORT}`);
+});
